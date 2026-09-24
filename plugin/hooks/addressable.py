@@ -479,6 +479,10 @@ def main(argv):
             result = None
         if result is not None:
             print(json.dumps(result))
+        # Opt-in trace: touch <state>/debug to log every call's input and output.
+        if os.path.exists(os.path.join(state_dir(), "debug")):
+            with open(os.path.join(state_dir(), "debug.log"), "a") as f:
+                f.write(json.dumps({"op": op, "in": payload, "out": result}) + "\n")
     except Exception:
         pass
     return 0
