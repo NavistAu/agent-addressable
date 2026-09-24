@@ -7,9 +7,11 @@ Two entry points, selected by argv[1]:
   prompt   UserPromptSubmit hook — reads a prompt payload on stdin
 """
 
+import fcntl
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 from collections import namedtuple
@@ -292,7 +294,86 @@ def label_message(text, state):
     return result
 
 
+def _display_output(content):
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "MessageDisplay",
+            "displayContent": content,
+        }
+    }
+
+
+def _fail_open(msg_dir):
+    try:
+        names = sorted(
+            (n for n in os.listdir(msg_dir) if n.endswith(".part")),
+            key=lambda n: int(n[: -len(".part")]),
+        )
+        content = ""
+        for n in names:
+            with open(os.path.join(msg_dir, n)) as f:
+                content += f.read()
+        return _display_output(content)
+    except Exception:
+        return None
+
+
+def handle_display(payload):
+    try:
+        session_id = sanitize(str(payload["session_id"]))
+        message_id = sanitize(str(payload["message_id"]))
+        index = payload["index"]
+        final = payload["final"]
+        delta = payload["delta"]
+    except KeyError:
+        return None
+
+    base = state_dir()
+    msg_dir = os.path.join(base, session_id, message_id)
+
+    try:
+        os.makedirs(msg_dir, exist_ok=True)
+        with open(os.path.join(msg_dir, f"{index}.part"), "w") as f:
+            f.write(delta)
+    except Exception:
+        return _fail_open(msg_dir) if final else None
+
+    if not final:
+        return _display_output("")
+
+    try:
+        parts = []
+        for i in range(index + 1):
+            with open(os.path.join(msg_dir, f"{i}.part")) as f:
+                parts.append(f.read())
+        text = "".join(parts)
+
+        lock_path = os.path.join(base, f"{session_id}.lock")
+        with open(lock_path, "a") as lockf:
+            fcntl.flock(lockf.fileno(), fcntl.LOCK_EX)
+            try:
+                state_path = os.path.join(base, f"{session_id}.json")
+                state = load_state(state_path)
+                labelled = label_message(text, state)
+                save_state(state_path, state)
+            finally:
+                fcntl.flock(lockf.fileno(), fcntl.LOCK_UN)
+
+        shutil.rmtree(msg_dir, ignore_errors=True)
+        return _display_output(labelled)
+    except Exception:
+        return _fail_open(msg_dir)
+
+
 def main(argv):
+    try:
+        op = argv[1]
+        payload = json.loads(sys.stdin.read())
+        result = handle_display(payload) if op == "display" else None
+        if result is not None:
+            print(json.dumps(result))
+    except Exception:
+        pass
     return 0
 
 

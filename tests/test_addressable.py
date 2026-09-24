@@ -1,3 +1,5 @@
+import io
+import json
 import os
 import sys
 import tempfile
@@ -344,6 +346,150 @@ class TestStateIO(unittest.TestCase):
             self.assertEqual(
                 addressable.load_state(path), addressable.new_state()
             )
+
+
+class TestHandleDisplay(unittest.TestCase):
+    def _payload(self, session_id, message_id, index, final, delta):
+        return {
+            "session_id": session_id,
+            "message_id": message_id,
+            "index": index,
+            "final": final,
+            "delta": delta,
+        }
+
+    def test_three_chunks_labels_final_and_cleans_buffer(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                r0 = addressable.handle_display(
+                    self._payload("s1", "m1", 0, False, "# T")
+                )
+                r1 = addressable.handle_display(
+                    self._payload("s1", "m1", 1, False, "\n\npa")
+                )
+                r2 = addressable.handle_display(
+                    self._payload("s1", "m1", 2, True, "ra")
+                )
+                state = addressable.load_state(
+                    os.path.join(td, "s1.json")
+                )
+                buffer_gone = not os.path.exists(
+                    os.path.join(td, "s1", "m1")
+                )
+            self.assertEqual(
+                r0["hookSpecificOutput"]["displayContent"], ""
+            )
+            self.assertEqual(
+                r1["hookSpecificOutput"]["displayContent"], ""
+            )
+            self.assertEqual(
+                r2["hookSpecificOutput"]["displayContent"],
+                "# `a0` T\n\n`a1` para",
+            )
+            self.assertEqual(len(state["labels"]), 2)
+            self.assertTrue(buffer_gone)
+
+    def test_two_messages_second_starts_at_a2_msg_2(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                addressable.handle_display(
+                    self._payload("s1", "m1", 0, True, "# T\n\npara")
+                )
+                r = addressable.handle_display(
+                    self._payload("s1", "m2", 0, True, "# U")
+                )
+                state = addressable.load_state(
+                    os.path.join(td, "s1.json")
+                )
+            self.assertEqual(
+                r["hookSpecificOutput"]["displayContent"], "# `a2` U"
+            )
+            self.assertEqual(state["labels"]["a2"]["msg"], 2)
+
+    def test_session_id_path_traversal_contained(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                addressable.handle_display(
+                    self._payload("../evil", "m1", 0, True, "# T")
+                )
+            for root, dirs, files in os.walk(td):
+                self.assertTrue(root.startswith(td))
+            self.assertFalse(
+                os.path.exists(os.path.join(td, "..", "evil"))
+            )
+
+    def test_missing_part_falls_back_to_concatenated_unlabelled(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                addressable.handle_display(
+                    self._payload("s1", "m1", 0, False, "AAA")
+                )
+                r = addressable.handle_display(
+                    self._payload("s1", "m1", 2, True, "CCC")
+                )
+                state = addressable.load_state(
+                    os.path.join(td, "s1.json")
+                )
+            self.assertEqual(
+                r["hookSpecificOutput"]["displayContent"], "AAACCC"
+            )
+            self.assertEqual(state["labels"], {})
+
+    def test_labeller_raises_returns_concatenated_original(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                with mock.patch.object(
+                    addressable,
+                    "label_message",
+                    side_effect=RuntimeError("boom"),
+                ):
+                    r = addressable.handle_display(
+                        self._payload("s1", "m1", 0, True, "# T")
+                    )
+            self.assertEqual(
+                r["hookSpecificOutput"]["displayContent"], "# T"
+            )
+
+    def test_missing_message_id_returns_none(self):
+        payload = {
+            "session_id": "s1",
+            "index": 0,
+            "final": True,
+            "delta": "x",
+        }
+        self.assertIsNone(addressable.handle_display(payload))
+
+
+class TestMainDisplay(unittest.TestCase):
+    def test_payload_prints_valid_json_returns_0(self):
+        payload = {
+            "session_id": "s1",
+            "message_id": "m1",
+            "index": 0,
+            "final": True,
+            "delta": "# T",
+        }
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                with mock.patch(
+                    "sys.stdin", io.StringIO(json.dumps(payload))
+                ):
+                    out = io.StringIO()
+                    with mock.patch("sys.stdout", out):
+                        rc = addressable.main(["x", "display"])
+        self.assertEqual(rc, 0)
+        parsed = json.loads(out.getvalue())
+        self.assertEqual(
+            parsed["hookSpecificOutput"]["displayContent"], "# `a0` T"
+        )
+
+    def test_garbage_stdin_prints_nothing_returns_0(self):
+        with mock.patch("sys.stdin", io.StringIO("not json")):
+            out = io.StringIO()
+            with mock.patch("sys.stdout", out):
+                rc = addressable.main(["x", "display"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.getvalue(), "")
 
 
 if __name__ == "__main__":
