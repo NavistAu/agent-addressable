@@ -7,8 +7,11 @@ Two entry points, selected by argv[1]:
   prompt   UserPromptSubmit hook — reads a prompt payload on stdin
 """
 
+import json
+import os
 import re
 import sys
+import tempfile
 from collections import namedtuple
 
 ALPHA1 = "abcdefghjkmnpqrstuvwxyz"
@@ -41,6 +44,33 @@ def allocate(state):
 
 def new_state():
     return {"next": 0, "msg_seq": 0, "labels": {}}
+
+
+def sanitize(s):
+    return re.sub(r"[^A-Za-z0-9_-]", "_", s) or "_"
+
+
+def state_dir():
+    d = os.environ.get("CLAUDE_PLUGIN_DATA") or os.path.join(
+        os.environ.get("TMPDIR") or tempfile.gettempdir(), "addressable"
+    )
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def load_state(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return new_state()
+
+
+def save_state(path, state):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+    with os.fdopen(fd, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp, path)
 
 
 Block = namedtuple("Block", "kind start end line col own_line")

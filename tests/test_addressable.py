@@ -1,6 +1,8 @@
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(__file__), "..", "plugin", "hooks")
@@ -290,6 +292,58 @@ class TestLabelMessage(unittest.TestCase):
         self.assertEqual(result, "   ")
         self.assertEqual(state["msg_seq"], 1)
         self.assertEqual(state["labels"], {})
+
+
+class TestSanitize(unittest.TestCase):
+    def test_sanitize_replaces_disallowed_chars(self):
+        self.assertEqual(addressable.sanitize("ab/../c d"), "ab____c_d")
+
+    def test_sanitize_empty_string(self):
+        self.assertEqual(addressable.sanitize(""), "_")
+
+
+class TestStateDir(unittest.TestCase):
+    def test_state_dir_uses_claude_plugin_data_and_creates(self):
+        with tempfile.TemporaryDirectory() as td:
+            target = os.path.join(td, "nested", "state")
+            with mock.patch.dict(
+                os.environ, {"CLAUDE_PLUGIN_DATA": target}
+            ):
+                result = addressable.state_dir()
+            self.assertEqual(result, target)
+            self.assertTrue(os.path.isdir(target))
+
+
+class TestStateIO(unittest.TestCase):
+    def test_save_then_load_round_trips_no_stray_temp_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "session.json")
+            state = addressable.new_state()
+            state["labels"]["a0"] = {
+                "msg": 1,
+                "kind": "header",
+                "head": "T",
+            }
+            addressable.save_state(path, state)
+            loaded = addressable.load_state(path)
+            self.assertEqual(loaded, state)
+            self.assertEqual(os.listdir(td), ["session.json"])
+
+    def test_load_state_missing_path_returns_new_state(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "missing.json")
+            self.assertEqual(
+                addressable.load_state(path), addressable.new_state()
+            )
+
+    def test_load_state_corrupt_json_returns_new_state(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "bad.json")
+            with open(path, "w") as f:
+                f.write("{not json")
+            self.assertEqual(
+                addressable.load_state(path), addressable.new_state()
+            )
 
 
 if __name__ == "__main__":
