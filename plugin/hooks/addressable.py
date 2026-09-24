@@ -85,6 +85,7 @@ _TABLE_RE = re.compile(r"^\|")
 _BLOCKQUOTE_RE = re.compile(r"^> ")
 _BLOCKQUOTE_CONT_RE = re.compile(r"^>( |$)")
 _LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)]) ")
+_TASK_RE = re.compile(r"^\[[ xX]\][ \t]?")
 
 
 def _indent_len(s):
@@ -150,6 +151,9 @@ def parse_blocks(lines):
         if m:
             marker_indent = len(m.group(1))
             col = m.end()
+            tm = _TASK_RE.match(line[col:])
+            if tm:
+                col += tm.end()
             j = i + 1
             while j < n:
                 cur = lines[j]

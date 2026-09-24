@@ -293,6 +293,11 @@ class TestLabelMessage(unittest.TestCase):
             {"msg": 0, "kind": "paragraph", "head": "old head"},
         )
 
+    def test_task_list_label_placed_after_checkbox(self):
+        state = addressable.new_state()
+        result = addressable.label_message("- [ ] task one", state)
+        self.assertEqual(result, "- [ ] `a0` task one")
+
     def test_own_line_revision_known(self):
         state = addressable.new_state()
         state["labels"]["a0"] = {
