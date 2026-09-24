@@ -1,0 +1,27 @@
+{
+  "description": "claude-addressable — labels blocks of Claude's replies on display; resolves typed labels back to Claude",
+  "hooks": {
+    "MessageDisplay": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/addressable.py\" display",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/addressable.py\" prompt",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}
