@@ -298,6 +298,42 @@ class TestLabelMessage(unittest.TestCase):
         result = addressable.label_message("- [ ] task one", state)
         self.assertEqual(result, "- [ ] `a0` task one")
 
+    def test_repeated_inline_revision_marker_only_reuses_label_once(self):
+        state = addressable.new_state()
+        state["labels"]["a0"] = {
+            "msg": 0,
+            "kind": "paragraph",
+            "head": "old head",
+        }
+        state["next"] = 1
+        result = addressable.label_message(
+            "{a0} para one\n\n{a0} para two", state
+        )
+        self.assertEqual(
+            result, "`a0` para one\n\n`a1` {a0} para two"
+        )
+        self.assertEqual(state["labels"]["a0"]["head"], "para one")
+        self.assertEqual(state["labels"]["a1"]["head"], "{a0} para two")
+
+    def test_repeated_own_line_revision_marker_only_reuses_label_once(self):
+        state = addressable.new_state()
+        state["labels"]["a0"] = {
+            "msg": 0,
+            "kind": "code block",
+            "head": "old code",
+        }
+        state["next"] = 1
+        result = addressable.label_message(
+            "{a0}\n```\ncode1\n```\n\n{a0}\n```\ncode2\n```", state
+        )
+        self.assertEqual(
+            result,
+            "`a0`\n```\ncode1\n```\n\n`a1` {a0}\n`a2`\n```\ncode2\n```",
+        )
+        self.assertEqual(state["labels"]["a0"]["head"], "code1")
+        self.assertEqual(state["labels"]["a1"]["head"], "{a0}")
+        self.assertEqual(state["labels"]["a2"]["head"], "code2")
+
     def test_own_line_revision_known(self):
         state = addressable.new_state()
         state["labels"]["a0"] = {

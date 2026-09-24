@@ -230,8 +230,11 @@ def label_message(text, state):
     if not blocks:
         return text
 
-    fused = {}
-    consumed = set()
+    # Which own-line blocks are immediately preceded by a lone {xx}
+    # marker paragraph, structurally, regardless of whether the label
+    # turns out reusable. That paragraph's fate is decided entirely by
+    # the fusion check below, never as an independent inline occurrence.
+    fusion_source = set()
     for k in range(len(blocks)):
         b = blocks[k]
         if b.own_line and k > 0:
@@ -240,11 +243,34 @@ def label_message(text, state):
                 p.kind == "paragraph"
                 and p.end - p.start == 1
                 and p.end == b.start
+                and _OWN_MARKER_FULL_RE.match(lines[p.start].strip())
             ):
-                mm = _OWN_MARKER_FULL_RE.match(lines[p.start].strip())
-                if mm and mm.group(1) in state["labels"]:
-                    fused[k] = mm.group(1)
-                    consumed.add(k - 1)
+                fusion_source.add(k - 1)
+
+    # A revision marker may only reuse its label once per message — a
+    # repeat (own-line or inline) is treated as unknown, so the same
+    # label is never issued to two blocks at once.
+    used = set()
+    fused = {}
+    inline_reuse = {}
+    consumed = set()
+    for k in range(len(blocks)):
+        b = blocks[k]
+        if b.own_line and (k - 1) in fusion_source:
+            mm = _OWN_MARKER_FULL_RE.match(lines[blocks[k - 1].start].strip())
+            if mm.group(1) in state["labels"] and mm.group(1) not in used:
+                fused[k] = mm.group(1)
+                consumed.add(k - 1)
+                used.add(mm.group(1))
+        elif not b.own_line and k not in fusion_source:
+            m = _MARKER_RE.match(lines[b.line][b.col :])
+            if (
+                m
+                and m.group(1) in state["labels"]
+                and m.group(1) not in used
+            ):
+                inline_reuse[k] = m.group(1)
+                used.add(m.group(1))
 
     work_lines = list(lines)
     out = []
@@ -268,9 +294,9 @@ def label_message(text, state):
             out.extend(work_lines[b.start : b.end])
         else:
             raw = lines[b.line]
-            m = _MARKER_RE.match(raw[b.col :])
-            if m and m.group(1) in state["labels"]:
-                label = m.group(1)
+            if k in inline_reuse:
+                label = inline_reuse[k]
+                m = _MARKER_RE.match(raw[b.col :])
                 work_lines[b.line] = raw[: b.col] + raw[b.col + m.end() :]
             else:
                 label = allocate(state)
