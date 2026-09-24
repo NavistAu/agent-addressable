@@ -164,16 +164,20 @@ _OWN_MARKER_FULL_RE = re.compile(r"^\{([a-z][0-9a-z]{1,2})\}$")
 def head_of(block, lines):
     block_lines = list(lines[block.start : block.end])
     if block.kind == "code block":
-        block_lines = block_lines[1:]
+        token = _FENCE_RE.match(lines[block.start]).group(2)
+        has_close = len(block_lines) > 1 and block_lines[-1].strip().startswith(
+            token
+        )
+        block_lines = block_lines[1:-1] if has_close else block_lines[1:]
     elif block.kind == "table":
         block_lines = block_lines[:1]
+    elif block.kind == "blockquote":
+        block_lines = [re.sub(r"^> ", "", l) for l in block_lines]
     text = " ".join(block_lines)
     if block.kind == "header":
         text = re.sub(r"^#{1,6} ", "", text)
     elif block.kind == "list item":
         text = re.sub(r"^(\s*)([-*+]|\d+[.)]) ", "", text)
-    elif block.kind == "blockquote":
-        text = re.sub(r"^> ", "", text)
     text = re.sub(r"[`*_|]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     words = text.split(" ") if text else []

@@ -171,6 +171,26 @@ class TestHeadOf(unittest.TestCase):
             head, "one two three four five six seven eight nine ten"
         )
 
+    def test_code_block_excludes_closing_fence_tilde(self):
+        state = addressable.new_state()
+        result = addressable.label_message("~~~py\nx = 1\n~~~", state)
+        self.assertEqual(result, "`a0`\n~~~py\nx = 1\n~~~")
+        self.assertEqual(state["labels"]["a0"]["head"], "x = 1")
+
+    def test_code_block_excludes_closing_fence_with_trailing_text(self):
+        state = addressable.new_state()
+        result = addressable.label_message(
+            "```py\nx = 1\n```trailing", state
+        )
+        self.assertEqual(result, "`a0`\n```py\nx = 1\n```trailing")
+        self.assertEqual(state["labels"]["a0"]["head"], "x = 1")
+
+    def test_blockquote_multiline_strips_prefix_each_line(self):
+        lines = ["> alpha beta gamma", "> delta epsilon"]
+        block = addressable.parse_blocks(lines)[0]
+        head = addressable.head_of(block, lines)
+        self.assertEqual(head, "alpha beta gamma delta epsilon")
+
 
 class TestLabelMessage(unittest.TestCase):
     def test_header_and_paragraph(self):
