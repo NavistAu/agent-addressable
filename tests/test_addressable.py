@@ -492,5 +492,108 @@ class TestMainDisplay(unittest.TestCase):
         self.assertEqual(out.getvalue(), "")
 
 
+class TestFormatPointer(unittest.TestCase):
+    def test_matches_binding_format(self):
+        entry = {
+            "msg": 5,
+            "kind": "list item",
+            "head": "Socket path resolves from the config",
+        }
+        result = addressable.format_pointer("ae", entry, 7)
+        self.assertEqual(
+            result,
+            "[addressable] ae = list item in your message 2 back, "
+            'starting "Socket path resolves from the config…". '
+            "If you revise this block, begin the new version with "
+            "{ae}.",
+        )
+
+
+class TestHandlePrompt(unittest.TestCase):
+    def _seed(self, td, session_id="s1"):
+        state = addressable.new_state()
+        state["msg_seq"] = 2
+        state["labels"]["a0"] = {
+            "msg": 1,
+            "kind": "paragraph",
+            "head": "alpha bravo",
+        }
+        state["labels"]["a2"] = {
+            "msg": 2,
+            "kind": "header",
+            "head": "charlie delta",
+        }
+        addressable.save_state(
+            os.path.join(td, f"{session_id}.json"), state
+        )
+        return state
+
+    def test_single_match(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                self._seed(td)
+                r = addressable.handle_prompt(
+                    {"session_id": "s1", "prompt": "a0 needs foo"}
+                )
+        expected = addressable.format_pointer(
+            "a0",
+            {"msg": 1, "kind": "paragraph", "head": "alpha bravo"},
+            2,
+        )
+        self.assertEqual(
+            r["hookSpecificOutput"]["additionalContext"], expected
+        )
+
+    def test_multiple_matches_dedup_and_order(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                self._seed(td)
+                r = addressable.handle_prompt(
+                    {
+                        "session_id": "s1",
+                        "prompt": "A2 and a0, and a0 again",
+                    }
+                )
+        lines = r["hookSpecificOutput"]["additionalContext"].split(
+            "\n"
+        )
+        self.assertEqual(len(lines), 2)
+        self.assertIn("a2 = header in your last message", lines[0])
+        self.assertIn(
+            "a0 = paragraph in your message 1 back", lines[1]
+        )
+
+    def test_no_match_returns_none(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                self._seed(td)
+                r = addressable.handle_prompt(
+                    {
+                        "session_id": "s1",
+                        "prompt": "retry 10 times in db",
+                    }
+                )
+        self.assertIsNone(r)
+
+    def test_brace_bounded_token_matches(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                self._seed(td)
+                r = addressable.handle_prompt(
+                    {"session_id": "s1", "prompt": "see {a0}"}
+                )
+        ctx = r["hookSpecificOutput"]["additionalContext"]
+        self.assertEqual(len(ctx.split("\n")), 1)
+        self.assertIn("a0 =", ctx)
+
+    def test_no_map_file_returns_none(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                r = addressable.handle_prompt(
+                    {"session_id": "s1", "prompt": "a0 needs foo"}
+                )
+        self.assertIsNone(r)
+
+
 if __name__ == "__main__":
     unittest.main()

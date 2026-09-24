@@ -365,11 +365,63 @@ def handle_display(payload):
         return _fail_open(msg_dir)
 
 
+_TOKEN_RE = re.compile(
+    r"(?<![0-9A-Za-z_])([A-Za-z][0-9A-Za-z]{1,2})(?![0-9A-Za-z_])"
+)
+
+
+def format_pointer(label, entry, msg_seq):
+    n = msg_seq - entry["msg"]
+    where = "your last message" if n == 0 else f"your message {n} back"
+    return (
+        f'[addressable] {label} = {entry["kind"]} in {where}, '
+        f'starting "{entry["head"]}…". If you revise this block, '
+        f"begin the new version with {{{label}}}."
+    )
+
+
+def handle_prompt(payload):
+    try:
+        session_id = sanitize(str(payload["session_id"]))
+        prompt = payload["prompt"]
+    except KeyError:
+        return None
+
+    state_path = os.path.join(state_dir(), f"{session_id}.json")
+    if not os.path.exists(state_path):
+        return None
+    state = load_state(state_path)
+
+    labels = []
+    for m in _TOKEN_RE.finditer(prompt):
+        label = m.group(1).lower()
+        if label in state["labels"] and label not in labels:
+            labels.append(label)
+    if not labels:
+        return None
+
+    lines = [
+        format_pointer(label, state["labels"][label], state["msg_seq"])
+        for label in labels
+    ]
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "UserPromptSubmit",
+            "additionalContext": "\n".join(lines),
+        }
+    }
+
+
 def main(argv):
     try:
         op = argv[1]
         payload = json.loads(sys.stdin.read())
-        result = handle_display(payload) if op == "display" else None
+        if op == "display":
+            result = handle_display(payload)
+        elif op == "prompt":
+            result = handle_prompt(payload)
+        else:
+            result = None
         if result is not None:
             print(json.dumps(result))
     except Exception:
