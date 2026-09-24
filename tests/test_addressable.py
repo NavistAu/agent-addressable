@@ -15,7 +15,8 @@ import addressable  # noqa: E402
 
 class TestScaffold(unittest.TestCase):
     def test_main_display_empty_stdin_returns_0(self):
-        self.assertEqual(addressable.main(["x", "display"]), 0)
+        with mock.patch("sys.stdin", io.StringIO("")):
+            self.assertEqual(addressable.main(["x", "display"]), 0)
 
 
 class TestLabelAt(unittest.TestCase):
