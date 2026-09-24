@@ -313,6 +313,7 @@ def _fail_open(msg_dir):
         for n in names:
             with open(os.path.join(msg_dir, n)) as f:
                 content += f.read()
+        shutil.rmtree(msg_dir, ignore_errors=True)
         return _display_output(content)
     except Exception:
         return None

@@ -434,6 +434,7 @@ class TestHandleDisplay(unittest.TestCase):
                 r["hookSpecificOutput"]["displayContent"], "AAACCC"
             )
             self.assertEqual(state["labels"], {})
+            self.assertFalse(os.path.exists(os.path.join(td, "s1", "m1")))
 
     def test_labeller_raises_returns_concatenated_original(self):
         with tempfile.TemporaryDirectory() as td:
