@@ -154,6 +154,13 @@ class TestParseBlocks(unittest.TestCase):
             blocks, [addressable.Block("blockquote", 0, 2, 0, 2, False)]
         )
 
+    def test_blockquote_blank_quote_line_is_continuation(self):
+        lines = ["> line one", ">", "> line two"]
+        blocks = addressable.parse_blocks(lines)
+        self.assertEqual(
+            blocks, [addressable.Block("blockquote", 0, 3, 0, 2, False)]
+        )
+
     def test_hr_variants_are_not_blocks(self):
         self.assertEqual(addressable.parse_blocks(["---"]), [])
         self.assertEqual(addressable.parse_blocks(["* * *"]), [])

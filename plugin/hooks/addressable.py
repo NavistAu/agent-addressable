@@ -83,6 +83,7 @@ _HR_RE = re.compile(r"^\s{0,3}([-*_])(\s*\1){2,}\s*$")
 _HEADER_RE = re.compile(r"^#{1,6} ")
 _TABLE_RE = re.compile(r"^\|")
 _BLOCKQUOTE_RE = re.compile(r"^> ")
+_BLOCKQUOTE_CONT_RE = re.compile(r"^>( |$)")
 _LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)]) ")
 
 
@@ -139,7 +140,7 @@ def parse_blocks(lines):
 
         if _BLOCKQUOTE_RE.match(line):
             j = i
-            while j < n and _BLOCKQUOTE_RE.match(lines[j]):
+            while j < n and _BLOCKQUOTE_CONT_RE.match(lines[j]):
                 j += 1
             blocks.append(Block("blockquote", i, j, i, 2, False))
             i = j
@@ -204,7 +205,7 @@ def head_of(block, lines):
     elif block.kind == "table":
         block_lines = block_lines[:1]
     elif block.kind == "blockquote":
-        block_lines = [re.sub(r"^> ", "", l) for l in block_lines]
+        block_lines = [_BLOCKQUOTE_CONT_RE.sub("", l) for l in block_lines]
     text = " ".join(block_lines)
     if block.kind == "header":
         text = re.sub(r"^#{1,6} ", "", text)
