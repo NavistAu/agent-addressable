@@ -473,6 +473,46 @@ class TestHandleDisplay(unittest.TestCase):
                 r["hookSpecificOutput"]["displayContent"], "# T"
             )
 
+    def test_concurrent_finals_serialize_through_lock(self):
+        import threading
+        import time
+
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                orig = addressable.label_message
+
+                def slow_label_message(text, state):
+                    result = orig(text, state)
+                    time.sleep(0.05)
+                    return result
+
+                results = {}
+
+                def run(message_id, text):
+                    results[message_id] = addressable.handle_display(
+                        self._payload("s1", message_id, 0, True, text)
+                    )
+
+                with mock.patch.object(
+                    addressable,
+                    "label_message",
+                    side_effect=slow_label_message,
+                ):
+                    t1 = threading.Thread(target=run, args=("m1", "# one"))
+                    t2 = threading.Thread(target=run, args=("m2", "# two"))
+                    t1.start()
+                    t2.start()
+                    t1.join()
+                    t2.join()
+
+                state = addressable.load_state(
+                    os.path.join(td, "s1.json")
+                )
+            self.assertEqual(len(state["labels"]), 2)
+            self.assertEqual(state["msg_seq"], 2)
+            for r in results.values():
+                self.assertIsNotNone(r)
+
     def test_missing_message_id_returns_none(self):
         payload = {
             "session_id": "s1",
