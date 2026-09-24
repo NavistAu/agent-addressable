@@ -7,7 +7,9 @@ Two entry points, selected by argv[1]:
   prompt   UserPromptSubmit hook — reads a prompt payload on stdin
 """
 
+import re
 import sys
+from collections import namedtuple
 
 ALPHA1 = "abcdefghjkmnpqrstuvwxyz"
 ALPHA2 = "0123456789" + ALPHA1
@@ -39,6 +41,120 @@ def allocate(state):
 
 def new_state():
     return {"next": 0, "msg_seq": 0, "labels": {}}
+
+
+Block = namedtuple("Block", "kind start end line col own_line")
+
+_FENCE_RE = re.compile(r"^(\s*)(```|~~~)")
+_BLANK_RE = re.compile(r"^\s*$")
+_HR_RE = re.compile(r"^\s{0,3}([-*_])(\s*\1){2,}\s*$")
+_HEADER_RE = re.compile(r"^#{1,6} ")
+_TABLE_RE = re.compile(r"^\|")
+_BLOCKQUOTE_RE = re.compile(r"^> ")
+_LIST_RE = re.compile(r"^(\s*)([-*+]|\d+[.)]) ")
+
+
+def _indent_len(s):
+    return re.match(r"^\s*", s).end()
+
+
+def _fence_close(lines, start, token):
+    """Return the index one past the closing fence line, or end of text."""
+    n = len(lines)
+    j = start
+    while j < n:
+        if lines[j].strip().startswith(token):
+            return j + 1
+        j += 1
+    return n
+
+
+def parse_blocks(lines):
+    blocks = []
+    n = len(lines)
+    i = 0
+    while i < n:
+        line = lines[i]
+
+        m = _FENCE_RE.match(line)
+        if m:
+            end = _fence_close(lines, i + 1, m.group(2))
+            blocks.append(Block("code block", i, end, i, 0, True))
+            i = end
+            continue
+
+        if _BLANK_RE.match(line):
+            i += 1
+            continue
+
+        if _HR_RE.match(line):
+            i += 1
+            continue
+
+        m = _HEADER_RE.match(line)
+        if m:
+            blocks.append(Block("header", i, i + 1, i, m.end(), False))
+            i += 1
+            continue
+
+        if _TABLE_RE.match(line):
+            j = i
+            while j < n and _TABLE_RE.match(lines[j]):
+                j += 1
+            blocks.append(Block("table", i, j, i, 0, True))
+            i = j
+            continue
+
+        if _BLOCKQUOTE_RE.match(line):
+            j = i
+            while j < n and _BLOCKQUOTE_RE.match(lines[j]):
+                j += 1
+            blocks.append(Block("blockquote", i, j, i, 2, False))
+            i = j
+            continue
+
+        m = _LIST_RE.match(line)
+        if m:
+            marker_indent = len(m.group(1))
+            col = m.end()
+            j = i + 1
+            while j < n:
+                cur = lines[j]
+                if _BLANK_RE.match(cur):
+                    break
+                fm = _FENCE_RE.match(cur)
+                if fm:
+                    j = _fence_close(lines, j + 1, fm.group(2))
+                    continue
+                if _LIST_RE.match(cur):
+                    break
+                if _indent_len(cur) <= marker_indent:
+                    break
+                j += 1
+            blocks.append(Block("list item", i, j, i, col, False))
+            i = j
+            continue
+
+        # paragraph: consecutive non-blank lines not matching rows 1, 3-7
+        j = i
+        while j < n:
+            cur = lines[j]
+            if (
+                _BLANK_RE.match(cur)
+                or _FENCE_RE.match(cur)
+                or _HR_RE.match(cur)
+                or _HEADER_RE.match(cur)
+                or _TABLE_RE.match(cur)
+                or _BLOCKQUOTE_RE.match(cur)
+                or _LIST_RE.match(cur)
+            ):
+                break
+            j += 1
+        blocks.append(
+            Block("paragraph", i, j, i, _indent_len(lines[i]), False)
+        )
+        i = j
+    return blocks
 
 
 def main(argv):
