@@ -129,6 +129,15 @@ class TestParseBlocks(unittest.TestCase):
         self.assertEqual(blocks[0].end, 3)
         self.assertTrue(blocks[0].own_line)
 
+    def test_four_backtick_fence_not_closed_by_inner_three_backtick_line(self):
+        lines = ["````markdown", "Example:", "```", "code here", "```", "````"]
+        blocks = addressable.parse_blocks(lines)
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0].kind, "code block")
+        self.assertEqual(blocks[0].start, 0)
+        self.assertEqual(blocks[0].end, 6)
+        self.assertTrue(blocks[0].own_line)
+
     def test_table(self):
         lines = ["| a | b |", "|---|---|", "| 1 | 2 |"]
         blocks = addressable.parse_blocks(lines)

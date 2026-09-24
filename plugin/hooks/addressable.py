@@ -77,7 +77,7 @@ def save_state(path, state):
 
 Block = namedtuple("Block", "kind start end line col own_line")
 
-_FENCE_RE = re.compile(r"^(\s*)(```|~~~)")
+_FENCE_RE = re.compile(r"^(\s*)(`{3,}|~{3,})")
 _BLANK_RE = re.compile(r"^\s*$")
 _HR_RE = re.compile(r"^\s{0,3}([-*_])(\s*\1){2,}\s*$")
 _HEADER_RE = re.compile(r"^#{1,6} ")
