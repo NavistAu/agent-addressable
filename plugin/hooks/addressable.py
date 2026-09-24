@@ -324,6 +324,25 @@ def _fail_open(msg_dir):
         return None
 
 
+def _bump_msg_seq(base, session_id):
+    # A final chunk was shown to the user even though it fell back to
+    # fail-open before reaching label_message. Count it anyway, so later
+    # "N back" pointers still match what was actually on screen.
+    try:
+        lock_path = os.path.join(base, f"{session_id}.lock")
+        with open(lock_path, "a") as lockf:
+            fcntl.flock(lockf.fileno(), fcntl.LOCK_EX)
+            try:
+                state_path = os.path.join(base, f"{session_id}.json")
+                state = load_state(state_path)
+                state["msg_seq"] += 1
+                save_state(state_path, state)
+            finally:
+                fcntl.flock(lockf.fileno(), fcntl.LOCK_UN)
+    except Exception:
+        pass
+
+
 def handle_display(payload):
     try:
         session_id = sanitize(str(payload["session_id"]))
@@ -342,7 +361,10 @@ def handle_display(payload):
         with open(os.path.join(msg_dir, f"{index}.part"), "w") as f:
             f.write(delta)
     except Exception:
-        return _fail_open(msg_dir) if final else None
+        if not final:
+            return None
+        _bump_msg_seq(base, session_id)
+        return _fail_open(msg_dir)
 
     if not final:
         return _display_output("")
@@ -368,6 +390,7 @@ def handle_display(payload):
         shutil.rmtree(msg_dir, ignore_errors=True)
         return _display_output(labelled)
     except Exception:
+        _bump_msg_seq(base, session_id)
         return _fail_open(msg_dir)
 
 

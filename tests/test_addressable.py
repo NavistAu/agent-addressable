@@ -456,6 +456,7 @@ class TestHandleDisplay(unittest.TestCase):
                 r["hookSpecificOutput"]["displayContent"], "AAACCC"
             )
             self.assertEqual(state["labels"], {})
+            self.assertEqual(state["msg_seq"], 1)
             self.assertFalse(os.path.exists(os.path.join(td, "s1", "m1")))
 
     def test_labeller_raises_returns_concatenated_original(self):
@@ -469,9 +470,35 @@ class TestHandleDisplay(unittest.TestCase):
                     r = addressable.handle_display(
                         self._payload("s1", "m1", 0, True, "# T")
                     )
+                state = addressable.load_state(
+                    os.path.join(td, "s1.json")
+                )
             self.assertEqual(
                 r["hookSpecificOutput"]["displayContent"], "# T"
             )
+            self.assertEqual(state["msg_seq"], 1)
+
+    def test_fail_open_final_still_counts_toward_later_n_back(self):
+        with tempfile.TemporaryDirectory() as td:
+            with mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": td}):
+                with mock.patch.object(
+                    addressable,
+                    "label_message",
+                    side_effect=RuntimeError("boom"),
+                ):
+                    addressable.handle_display(
+                        self._payload("s1", "m1", 0, True, "# T")
+                    )
+                r = addressable.handle_display(
+                    self._payload("s1", "m2", 0, True, "# U")
+                )
+                state = addressable.load_state(
+                    os.path.join(td, "s1.json")
+                )
+            self.assertEqual(
+                r["hookSpecificOutput"]["displayContent"], "# `a0` U"
+            )
+            self.assertEqual(state["labels"]["a0"]["msg"], 2)
 
     def test_concurrent_finals_serialize_through_lock(self):
         import threading
