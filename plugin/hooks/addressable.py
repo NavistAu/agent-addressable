@@ -157,6 +157,107 @@ def parse_blocks(lines):
     return blocks
 
 
+_MARKER_RE = re.compile(r"^\{([a-z][0-9a-z]{1,2})\}[ \t]?")
+_OWN_MARKER_FULL_RE = re.compile(r"^\{([a-z][0-9a-z]{1,2})\}$")
+
+
+def head_of(block, lines):
+    block_lines = list(lines[block.start : block.end])
+    if block.kind == "code block":
+        block_lines = block_lines[1:]
+    elif block.kind == "table":
+        block_lines = block_lines[:1]
+    text = " ".join(block_lines)
+    if block.kind == "header":
+        text = re.sub(r"^#{1,6} ", "", text)
+    elif block.kind == "list item":
+        text = re.sub(r"^(\s*)([-*+]|\d+[.)]) ", "", text)
+    elif block.kind == "blockquote":
+        text = re.sub(r"^> ", "", text)
+    text = re.sub(r"[`*_|]", "", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    words = text.split(" ") if text else []
+    return " ".join(words[:10])
+
+
+def label_message(text, state):
+    state["msg_seq"] += 1
+    msg_seq = state["msg_seq"]
+    had_nl = text.endswith("\n")
+    lines = text.splitlines()
+    blocks = parse_blocks(lines)
+    if not blocks:
+        return text
+
+    fused = {}
+    consumed = set()
+    for k in range(len(blocks)):
+        b = blocks[k]
+        if b.own_line and k > 0:
+            p = blocks[k - 1]
+            if (
+                p.kind == "paragraph"
+                and p.end - p.start == 1
+                and p.end == b.start
+            ):
+                mm = _OWN_MARKER_FULL_RE.match(lines[p.start].strip())
+                if mm and mm.group(1) in state["labels"]:
+                    fused[k] = mm.group(1)
+                    consumed.add(k - 1)
+
+    work_lines = list(lines)
+    out = []
+    pos = 0
+    for k, b in enumerate(blocks):
+        while pos < b.start:
+            out.append(work_lines[pos])
+            pos += 1
+        if k in consumed:
+            pos = b.end
+            continue
+        if b.own_line:
+            label = fused.get(k) or allocate(state)
+            indent = re.match(r"^\s*", lines[b.start]).group()
+            state["labels"][label] = {
+                "msg": msg_seq,
+                "kind": b.kind,
+                "head": head_of(b, lines),
+            }
+            out.append(indent + "`" + label + "`")
+            out.extend(work_lines[b.start : b.end])
+        else:
+            raw = lines[b.line]
+            m = _MARKER_RE.match(raw[b.col :])
+            if m and m.group(1) in state["labels"]:
+                label = m.group(1)
+                work_lines[b.line] = raw[: b.col] + raw[b.col + m.end() :]
+            else:
+                label = allocate(state)
+            state["labels"][label] = {
+                "msg": msg_seq,
+                "kind": b.kind,
+                "head": head_of(b, work_lines),
+            }
+            first = (
+                work_lines[b.line][: b.col]
+                + "`"
+                + label
+                + "` "
+                + work_lines[b.line][b.col :]
+            )
+            out.append(first)
+            out.extend(work_lines[b.start + 1 : b.end])
+        pos = b.end
+    while pos < len(lines):
+        out.append(work_lines[pos])
+        pos += 1
+
+    result = "\n".join(out)
+    if had_nl:
+        result += "\n"
+    return result
+
+
 def main(argv):
     return 0
 

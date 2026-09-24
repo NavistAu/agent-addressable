@@ -159,5 +159,118 @@ class TestParseBlocks(unittest.TestCase):
         self.assertEqual(addressable.parse_blocks([]), [])
 
 
+class TestHeadOf(unittest.TestCase):
+    def test_15_word_paragraph_strips_markers_first_10_words(self):
+        line = (
+            "one two **three** four `five` six seven eight nine ten "
+            "eleven twelve thirteen fourteen fifteen"
+        )
+        block = addressable.parse_blocks([line])[0]
+        head = addressable.head_of(block, [line])
+        self.assertEqual(
+            head, "one two three four five six seven eight nine ten"
+        )
+
+
+class TestLabelMessage(unittest.TestCase):
+    def test_header_and_paragraph(self):
+        state = addressable.new_state()
+        result = addressable.label_message("# T\n\npara", state)
+        self.assertEqual(result, "# `a0` T\n\n`a1` para")
+        self.assertEqual(state["msg_seq"], 1)
+        self.assertEqual(
+            state["labels"]["a0"],
+            {"msg": 1, "kind": "header", "head": "T"},
+        )
+        self.assertEqual(
+            state["labels"]["a1"],
+            {"msg": 1, "kind": "paragraph", "head": "para"},
+        )
+
+    def test_code_block(self):
+        state = addressable.new_state()
+        result = addressable.label_message("```py\nx = 1\n```", state)
+        self.assertEqual(result, "`a0`\n```py\nx = 1\n```")
+        self.assertEqual(state["labels"]["a0"]["head"], "x = 1")
+
+    def test_indented_own_line_code_block(self):
+        state = addressable.new_state()
+        result = addressable.label_message(
+            "  ```\n  code\n  ```", state
+        )
+        self.assertEqual(result, "  `a0`\n  ```\n  code\n  ```")
+
+    def test_trailing_newline_preserved_present(self):
+        state = addressable.new_state()
+        result = addressable.label_message("# T\n", state)
+        self.assertTrue(result.endswith("\n"))
+        self.assertEqual(result, "# `a0` T\n")
+
+    def test_trailing_newline_preserved_absent(self):
+        state = addressable.new_state()
+        result = addressable.label_message("# T", state)
+        self.assertFalse(result.endswith("\n"))
+        self.assertEqual(result, "# `a0` T")
+
+    def test_revision_known(self):
+        state = addressable.new_state()
+        state["labels"]["a0"] = {
+            "msg": 0,
+            "kind": "paragraph",
+            "head": "old head",
+        }
+        next_before = state["next"]
+        result = addressable.label_message(
+            "- {a0} revised text", state
+        )
+        self.assertEqual(result, "- `a0` revised text")
+        self.assertEqual(state["next"], next_before)
+        self.assertEqual(
+            state["labels"]["a0"],
+            {"msg": 1, "kind": "list item", "head": "revised text"},
+        )
+
+    def test_revision_unknown(self):
+        state = addressable.new_state()
+        result = addressable.label_message("- {zz} text", state)
+        self.assertEqual(result, "- `a0` {zz} text")
+
+    def test_revision_marker_not_at_label_position(self):
+        state = addressable.new_state()
+        state["labels"]["a0"] = {
+            "msg": 0,
+            "kind": "paragraph",
+            "head": "old head",
+        }
+        state["next"] = 1
+        result = addressable.label_message(
+            "para mentions {a0} here", state
+        )
+        self.assertEqual(result, "`a1` para mentions {a0} here")
+        self.assertEqual(
+            state["labels"]["a0"],
+            {"msg": 0, "kind": "paragraph", "head": "old head"},
+        )
+
+    def test_own_line_revision_known(self):
+        state = addressable.new_state()
+        state["labels"]["a0"] = {
+            "msg": 0,
+            "kind": "code block",
+            "head": "old code",
+        }
+        result = addressable.label_message(
+            "{a0}\n```\ncode\n```", state
+        )
+        self.assertEqual(result, "`a0`\n```\ncode\n```")
+
+    def test_whitespace_only_unchanged_but_msg_seq_advances(self):
+        state = addressable.new_state()
+        result = addressable.label_message("   ", state)
+        self.assertEqual(result, "   ")
+        self.assertEqual(state["msg_seq"], 1)
+        self.assertEqual(state["labels"], {})
+
+
 if __name__ == "__main__":
     unittest.main()
