@@ -1,42 +1,44 @@
 # addressable
 
-Gives every block of Claude's replies a short label, so you can point at it.
-Headers, paragraphs, list items, code blocks, tables and blockquotes each get
-a label like `a0`, `b7` or `k3`, shown as inline code at the start of the
-block. Type the label in your next prompt ("k3 needs a retry") and Claude is
-told which block you mean.
+Has Claude give every block of its replies a short label, so you can point at
+it. Headers, paragraphs, list items, code blocks, tables and blockquotes each
+get a label like `k0`, `k1` or `ab3`, shown as inline code at the start of
+the block. Type the label in your next prompt ("k3 needs a retry") and Claude
+knows which block you mean.
 
 ## How it works
 
-- **Display** (`MessageDisplay` hook): the reply is buffered until its last
-  chunk, then shown with labels added. Labels are display-only; the
-  transcript keeps Claude's original text.
-- **Prompt** (`UserPromptSubmit` hook): any issued label in your prompt adds
-  one short pointer line to Claude's context — the block type, how many
-  messages back, and its opening words. No labels in the prompt, no context
-  added.
+Claude writes the labels itself, as a matter of behaviour. Two hooks feed it
+what it needs; both only add context, so they cannot collide with other
+plugins' hooks.
 
-Labels are unique for the whole session and never reused, so `k3` means the
-same block five turns later. They start with a letter, skip `i`, `l`, `o`,
-and skip common 2-letter words and abbreviations (`is`, `db`, `pr` …).
-After about 750 labels they become 3 characters.
+- **Directive** (`SessionStart` hook): tells Claude how to label and where
+  labels go.
+- **Prefix** (`UserPromptSubmit` hook): gives each turn a fresh prefix — `a`,
+  `b` … `z`, then `aa`, `ab` … (skipping `i`, `l`, `o`). Claude numbers the
+  turn's blocks from 0 after it, so labels stay unique across the session.
 
-## Revising a block
+Labels are in the transcript, so Claude resolves a typed label by reading its
+own earlier reply. When it rewrites a block you referenced, the new version
+keeps the same label.
 
-When Claude rewrites a block you referenced, it starts the new version with
-`{k3}`. The hook removes the marker and gives the new version the same label,
-so `k3` now means the latest version.
+## Why not a display hook
+
+Version 0.1 added labels in a `MessageDisplay` hook. Claude Code runs every
+plugin's `MessageDisplay` hook in parallel on the same text and shows only the
+last result to arrive, so it raced other display plugins (chronoclaude's
+timestamps) and showed replies twice or unlabelled. Upstream:
+anthropics/claude-code#88646.
 
 ## State
 
-One label map per session, in `$CLAUDE_PLUGIN_DATA` (or
-`$TMPDIR/addressable`), plus short-lived per-message chunk buffers.
+One counter per session, in `$CLAUDE_PLUGIN_DATA` (or `$TMPDIR/addressable`).
 
 ## Limits
 
-- Replies do not stream: each one appears when complete.
-- After compaction, a pointer still names the block's opening words, but
-  Claude may no longer have the full block in context.
+- Labelling is behaviour, not code: Claude can occasionally miss a block.
+- Labels cost a few output tokens per block and stay in copied text.
+- After compaction, Claude may no longer have an old block's full text.
 
 ## Tests
 

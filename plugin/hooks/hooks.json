@@ -1,13 +1,13 @@
 {
-  "description": "claude-addressable — labels blocks of Claude's replies on display; resolves typed labels back to Claude",
+  "description": "claude-addressable — has Claude label blocks of its replies; injects the directive and a per-turn label prefix",
   "hooks": {
-    "MessageDisplay": [
+    "SessionStart": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/addressable.py\" display",
-            "timeout": 10
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/hooks/addressable.py\" session",
+            "timeout": 5
           }
         ]
       }

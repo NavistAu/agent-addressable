@@ -1,7 +1,7 @@
 {
   "name": "claude-addressable",
-  "version": "0.1.0",
-  "description": "Labels each block of Claude's replies with a short reference; resolves typed labels back to Claude",
+  "version": "0.2.0",
+  "description": "Has Claude label each block of its replies with a short reference you can point at",
   "author": {
     "name": "Joshua Hogendorn"
   }
