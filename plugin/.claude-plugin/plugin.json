@@ -1,5 +1,5 @@
 {
-  "name": "claude-addressable",
+  "name": "addressable",
   "version": "0.2.0",
   "description": "Has Claude label each block of its replies with a short reference you can point at",
   "author": {

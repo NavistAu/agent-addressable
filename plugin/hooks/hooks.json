@@ -1,5 +1,5 @@
 {
-  "description": "claude-addressable — has Claude label blocks of its replies; injects the directive and a per-turn label prefix",
+  "description": "addressable — has Claude label blocks of its replies; injects the directive and a per-turn label prefix",
   "hooks": {
     "SessionStart": [
       {
