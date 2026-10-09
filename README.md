@@ -8,40 +8,50 @@ knows which block you mean.
 
 ## How it works
 
-Claude writes the labels itself, as a matter of behaviour. Two hooks feed it
-what it needs; both only add context, so they cannot collide with other
-plugins' hooks.
+A Claude Code mod (in-process TypeScript hooks, `plugin/hooks/addressable.ts`)
+adds the labels itself, so Claude cannot forget them.
 
-- **Directive** (`SessionStart` hook): tells Claude how to label and where
-  labels go.
-- **Prefix** (`UserPromptSubmit` hook): gives each turn a fresh prefix — `a`,
-  `b` … `z`, then `aa`, `ab` … (skipping `i`, `l`, `o`). Claude numbers the
-  turn's blocks from 0 after it, so labels stay unique across the session.
+- **`prompt.submit`** gives each turn a fresh prefix — `a`, `b` … `z`, then
+  `aa`, `ab` … (skipping `i`, `l`, `o`) — and tells Claude which, so it can
+  resolve a label you type. The next prefix is read from the labels already in
+  the transcript, so a resumed session never repeats one.
+- **`session.append`** (response rows of the main conversation; not subagents,
+  thinking or tool blocks) inserts a label on every block that lacks one,
+  counting on through the turn across text written between tool calls. A block
+  Claude labelled itself is left alone. The labelled text is what the
+  transcript stores, so Claude reads its own earlier labels back.
+- **`ui.render`** draws the stored text. The screen otherwise shows the text as
+  it streamed, before the labels existed.
 
-Labels are in the transcript, so Claude resolves a typed label by reading its
-own earlier reply. When it rewrites a block you referenced, the new version
-keeps the same label.
+## Why the render hook
 
-## Why not a display hook
+Claude Code draws a reply from the streamed text (the `MessageDisplay` stream),
+not from the stored row, and does not redraw it once the row is stored. Without
+the render hook the labels are in the transcript but not on screen. The hook
+swaps the model's text for the stored version inside whatever the display added
+(chronoclaude's timestamp stays).
 
-Version 0.1 added labels in a `MessageDisplay` hook. Claude Code runs every
-plugin's `MessageDisplay` hook in parallel on the same text and shows only the
-last result to arrive, so it raced other display plugins (chronoclaude's
-timestamps) and showed replies twice or unlabelled. Upstream:
-anthropics/claude-code#88646.
+A renderer that draws the whole reply itself (sidecar's `pretty.tsx`) bypasses
+that swap and must read the stored text: `$.state.get({ plugin: 'addressable',
+key: 'rows', id: e.requestId })` gives `{ original, labelled }` (the contract
+is `plugin/types/index.d.ts`), and reading it while drawing subscribes the
+render to the labels arriving.
 
-## State
+## Install
 
-One counter per session, in `$CLAUDE_PLUGIN_DATA` (or `$TMPDIR/addressable`).
+Installed from this folder through the `local-dev` marketplace, so a
+checkout of this repo is what runs: run `/reload-plugins` in a session (or start
+a new one). To try it for one session only, `claude --plugin-dir <this repo>/plugin`.
 
 ## Limits
 
-- Labelling is behaviour, not code: Claude can occasionally miss a block.
 - Labels cost a few output tokens per block and stay in copied text.
 - After compaction, Claude may no longer have an old block's full text.
+- Text streams unlabelled and takes its labels when the block completes.
 
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests -v
+claude plugin test plugin
+claude plugin validate plugin
 ```
