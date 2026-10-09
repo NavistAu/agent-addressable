@@ -49,6 +49,18 @@ test('blocks already labelled are left alone and the count skips past them', () 
   expect(r.next).toBe(7)
 })
 
+const TABLE = '| a | b |\n|---|---|\n' + Array.from({ length: 17 }, (_, n) => `| ${n} | x |`).join('\n')
+
+test('a table gets exactly one label, alone on the line above', () => {
+  expect(run(`Intro\n\n${TABLE}\n\nAfter`).text).toBe(`\`k0\` Intro\n\n\`k1\`\n${TABLE}\n\n\`k2\` After`)
+})
+
+test('a model-written label above a table is kept, not duplicated', () => {
+  const r = run(`\`k0\`\n${TABLE}\n\n\`k0\` After`)
+  expect(r.text).toBe(`\`k0\`\n${TABLE}\n\n\`k0\` After`)
+  expect(r.next).toBe(1)
+})
+
 test('an unclosed fence runs to the end', () => {
   expect(run('```\nopen\n- x').text).toBe('`k0`\n```\nopen\n- x')
 })
