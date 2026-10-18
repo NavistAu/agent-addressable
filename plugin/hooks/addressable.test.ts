@@ -4,14 +4,20 @@ import { register } from './addressable'
 
 // The hooks the module registers, called directly with a stand-in `$` and a `next` that stores.
 type Hook = (...a: any[]) => Promise<any>
-function load(history: { role: string; text: string }[] = []) {
+function load(history: { role: string; text: string }[] | (() => never) = []) {
   const hooks: Record<string, Hook> = {}
   register(((name: string, _matcher: unknown, fn?: Hook) => {
-    hooks[name] = fn ?? (_matcher as Hook)
+    const body = fn ?? (_matcher as Hook)
+    hooks[name] = body
+    return {
+      catch: (onError: Hook) => {
+        hooks[name] = async ($: any, e: any, next: any) => body($, e, next).catch(() => onError($, e, next))
+      },
+    }
   }) as never, {} as never)
   const rows = new Map<string, unknown>()
   const $ = {
-    session: { messages: async () => history },
+    session: { messages: async () => (typeof history === 'function' ? history() : history) },
     state: {
       get: async (ref: { id: string }) => ({ value: rows.get(ref.id), version: 0 }),
       set: async (ref: { id: string }, value: unknown) => void rows.set(ref.id, value),
@@ -20,7 +26,7 @@ function load(history: { role: string; text: string }[] = []) {
   const prompt = async () => {
     let seen: any
     await hooks['prompt.submit']!($, { text: 'hi' }, async (e: any) => ((seen = e), e))
-    return seen.context.at(-1) as string
+    return seen.context?.at(-1) as string
   }
   const append = async (content: unknown[], extra: object = {}, uuid = 'u1') => {
     const e = { message: { type: 'assistant', content }, door: 'response', uuid, ...extra }
@@ -90,4 +96,13 @@ test('the screen draws the stored labels, keeping what the display added around 
   expect(drawn.props.text).toBe('\x1b[90m[12:00:00]\x1b[0m # `a0` Plan\n\n`a1` Do it.')
   expect((await m.render('u1', '# Pla')).props.text).toBe('# Pla') // still streaming
   expect((await m.render('other', 'x')).props.text).toBe('x')
+})
+
+test('a labelling fault passes the prompt and the reply through untouched', async () => {
+  const m = load(() => {
+    throw new Error('transcript unreadable')
+  })
+  expect(await m.prompt()).toBeUndefined() // reached `next` with no note added
+  const { stored } = await m.append([text('hello')])
+  expect(stored.message.content).toEqual([text('hello')])
 })
