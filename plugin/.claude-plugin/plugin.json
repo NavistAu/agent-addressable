@@ -1,6 +1,6 @@
 {
   "name": "addressable",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Labels every block of Claude's replies with a short reference you can point at",
   "author": {
     "name": "Joshua Hogendorn"

@@ -11,6 +11,13 @@ size.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-10-18
+
+### Fixed
+
+- A fault while labelling no longer blocks the prompt or drops the reply: the
+  prompt goes through without the note and the reply is stored unlabelled.
+
 ## [0.4.0] - 2026-10-18
 
 First public release.
