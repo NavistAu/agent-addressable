@@ -5,9 +5,11 @@ import { indexOfPrefix, label, prefixAt } from './label'
 const NOTE = (prefix: string) =>
   `[addressable] Label prefix for this turn: ${prefix}. Every block of your replies is labelled for the user ` +
   `automatically (${prefix}0, ${prefix}1 … counting through the turn), as inline code at the block's start. ` +
-  `Do not write labels yourself and never copy them into files, commit messages or tool inputs. ` +
-  `A label the user types refers to the block carrying it in your earlier replies: find it there. ` +
-  `If you rewrite that block, begin the new version with the same label.`
+  `Labels are the user's pointers, not yours: never write one, never cite one in your prose ` +
+  `("see ${prefix}3", "per b2") — name the thing itself — and never copy them into files, commit messages ` +
+  `or tool inputs. A label the user types refers to the block carrying it in your earlier replies: find it ` +
+  `there and answer about it by name. Only when the user asks you to rewrite a labelled block, begin the new ` +
+  `version with that label.`
 
 const SEEN = /(?:^|\n)\s*(?:[#>*+-]+\s+|\d+[.)]\s+)*`([a-z]{1,2})(\d+)`/g
 
