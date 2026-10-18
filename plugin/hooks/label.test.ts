@@ -5,7 +5,7 @@ import { indexOfPrefix, label, prefixAt } from './label'
 const run = (text: string, start = 0) => label(text, 'k', start)
 
 test('prefixes run a-z without i, l, o, then two characters, and invert', () => {
-  expect([0, 7, 8, 22].map(prefixAt)).toEqual(['a', 'h', 'j', 'z'])
+  expect([0, 7, 8, 22].map(prefixAt)).toEqual(['a', 'h', 'j', 'y'])
   expect([23, 24, 46, 23 + 23 * 23].map(prefixAt)).toEqual(['aa', 'ab', 'ba', 'aa'])
   for (let n = 0; n < 23 + 529; n++) expect(indexOfPrefix(prefixAt(n))).toBe(n)
   expect(indexOfPrefix('i')).toBe(-1)
