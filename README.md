@@ -1,5 +1,8 @@
 # addressable
 
+[![CI](https://github.com/NavistAu/claude-addressable/actions/workflows/ci.yml/badge.svg)](https://github.com/NavistAu/claude-addressable/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Has Claude give every block of its replies a short label, so you can point at
 it. Headers, paragraphs, list items, code blocks, tables and blockquotes each
 get a label like `k0`, `k1` or `ab3`, shown as inline code at the start of
@@ -23,7 +26,38 @@ adds the labels itself, so Claude cannot forget them.
 - **`ui.render`** draws the stored text. The screen otherwise shows the text as
   it streamed, before the labels existed.
 
-## Why the render hook
+## When to use it
+
+Use it when you review long replies and want to point at one part of them by name. Skip it when you copy replies out of the terminal often, because the labels travel with the text.
+
+## Requirements
+
+Claude Code 2.1.287 or later.
+
+## Installation
+
+Install Claude Code 2.1.287 or later, then run these commands.
+
+```sh
+claude plugin marketplace add navistau/claude-marketplace
+claude plugin install addressable@navistau
+```
+
+To try it for one session only, clone the repo and run `claude --plugin-dir <path-to-clone>/plugin`.
+
+## Configuration
+
+None: the mod takes no settings.
+
+## Design constraints
+
+### Limits
+
+- Labels cost a few output tokens per block and stay in copied text.
+- After compaction, Claude may no longer have an old block's full text.
+- Text streams unlabelled and takes its labels when the block completes.
+
+### Why the render hook
 
 Claude Code draws a reply from the streamed text (the `MessageDisplay` stream),
 not from the stored row, and does not redraw it once the row is stored. Without
@@ -37,24 +71,21 @@ key: 'rows', id: e.requestId })` gives `{ original, labelled }` (the contract
 is `plugin/types/index.d.ts`), and reading it while drawing subscribes the
 render to the labels arriving.
 
-## Install
-
-```sh
-claude plugin marketplace add navistau/claude-marketplace
-claude plugin install addressable@navistau
-```
-
-To try it for one session only, clone the repo and run `claude --plugin-dir <path-to-clone>/plugin`.
-
-## Limits
-
-- Labels cost a few output tokens per block and stay in copied text.
-- After compaction, Claude may no longer have an old block's full text.
-- Text streams unlabelled and takes its labels when the block completes.
-
 ## Tests
 
 ```sh
 claude plugin test plugin
 claude plugin validate plugin
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Security
+
+See [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
