@@ -11,7 +11,7 @@ size.
 
 ## [Unreleased]
 
-## [0.4.0] - YYYY-MM-DD
+## [0.4.0] - 2026-10-18
 
 First public release.
 
