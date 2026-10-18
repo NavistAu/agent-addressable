@@ -5,5 +5,16 @@
   "author": {
     "name": "Joshua Hogendorn"
   },
+  "license": "MIT",
+  "homepage": "https://github.com/NavistAu/claude-addressable",
+  "repository": "https://github.com/NavistAu/claude-addressable",
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "claude",
+    "mod",
+    "labels",
+    "references"
+  ],
   "types": "./types/index.d.ts"
 }
