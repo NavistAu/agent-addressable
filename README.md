@@ -63,9 +63,9 @@ Claude Code draws a reply from the streamed text (the `MessageDisplay` stream),
 not from the stored row, and does not redraw it once the row is stored. Without
 the render hook the labels are in the transcript but not on screen. The hook
 swaps the model's text for the stored version inside whatever the display added
-(chronoclaude's timestamp stays).
+(a timestamp another mod prepends, say, stays).
 
-A renderer that draws the whole reply itself (sidecar's `pretty.tsx`) bypasses
+A renderer that draws the whole reply itself bypasses
 that swap and must read the stored text: `$.state.get({ plugin: 'addressable',
 key: 'rows', id: e.requestId })` gives `{ original, labelled }` (the contract
 is `plugin/types/index.d.ts`), and reading it while drawing subscribes the

@@ -35,7 +35,7 @@ export const register: Register = on => {
     allocated = await nextPrefix($, allocated)
     turn = { prefix: prefixAt(allocated), next: 0 }
     return next({ ...e, context: [...(e.context ?? []), NOTE(turn.prefix)] })
-  })
+  }).catch(($, e, next) => next(e)) // a labelling fault never blocks the prompt
 
   on('session.append', { door: 'response' }, async ($, e, next) => {
     if (e.agentId !== undefined || e.message.type !== 'assistant') return next(e)
@@ -60,10 +60,11 @@ export const register: Register = on => {
     const stored = await next({ ...e, message: { ...e.message, content } })
     if (originals.length > 0 && stored.uuid !== undefined) {
       const row = { original: originals.join('\n\n').trimEnd(), labelled: labelleds.join('\n\n').trimEnd() }
-      await $.state.set({ plugin: 'addressable', key: 'rows', id: stored.uuid }, row)
+      // Past `next` the reply is stored: a failed write only costs the on-screen labels.
+      await $.state.set({ plugin: 'addressable', key: 'rows', id: stored.uuid }, row).catch(() => {})
     }
     return stored
-  })
+  }).catch(($, e, next) => next(e)) // a labelling fault stores the reply unlabelled, never drops it
 
   // The screen draws the text as it streamed, before the labels existed: draw the stored version.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
