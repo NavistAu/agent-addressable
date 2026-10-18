@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Re-release an already-tagged version'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read and validate VERSION
+        id: version
+        run: |
+          V=$(cat VERSION)
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "VERSION '$V' is not valid semver (X.Y.Z)"
+            exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Check VERSION matches plugin.json
+        run: |
+          V="${{ steps.version.outputs.version }}"
+          PLUGIN_V=$(python3 -c "import json;print(json.load(open('plugin/.claude-plugin/plugin.json'))['version'])")
+          [ "$V" = "$PLUGIN_V" ] || { echo "version drift: VERSION=$V plugin.json=$PLUGIN_V"; exit 1; }
+
+      - name: Check tag does not already exist
+        if: github.event.inputs.force != 'true'
+        run: |
+          git fetch --tags
+          if git rev-parse -q --verify "refs/tags/v${{ steps.version.outputs.version }}" >/dev/null; then
+            echo "Tag v${{ steps.version.outputs.version }} already exists (use workflow_dispatch with force=true to re-release)"
+            exit 1
+          fi
+
+      - name: Check CHANGELOG.md has an entry for this version
+        run: |
+          grep -qF "## [${{ steps.version.outputs.version }}]" CHANGELOG.md || {
+            echo "CHANGELOG.md is missing a '## [${{ steps.version.outputs.version }}]' entry"
+            exit 1
+          }
+
+  tag:
+    needs: gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create and push tag
+        env:
+          VERSION: ${{ needs.gate.outputs.version }}
+          FORCE: ${{ github.event.inputs.force }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ "$FORCE" = "true" ]; then
+            git tag -f "v${VERSION}"
+            git push --force origin "v${VERSION}"
+          else
+            git tag "v${VERSION}"
+            git push origin "v${VERSION}"
+          fi

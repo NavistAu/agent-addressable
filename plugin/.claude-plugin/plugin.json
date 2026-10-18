@@ -1,9 +1,20 @@
 {
   "name": "addressable",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Labels every block of Claude's replies with a short reference you can point at",
   "author": {
     "name": "Joshua Hogendorn"
   },
+  "license": "MIT",
+  "homepage": "https://github.com/NavistAu/claude-addressable",
+  "repository": "https://github.com/NavistAu/claude-addressable",
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "claude",
+    "mod",
+    "labels",
+    "references"
+  ],
   "types": "./types/index.d.ts"
 }
