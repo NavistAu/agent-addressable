@@ -39,9 +39,12 @@ render to the labels arriving.
 
 ## Install
 
-Installed from this folder through the `local-dev` marketplace, so a
-checkout of this repo is what runs: run `/reload-plugins` in a session (or start
-a new one). To try it for one session only, `claude --plugin-dir <this repo>/plugin`.
+```sh
+claude plugin marketplace add navistau/claude-marketplace
+claude plugin install addressable@navistau
+```
+
+To try it for one session only, clone the repo and run `claude --plugin-dir <path-to-clone>/plugin`.
 
 ## Limits
 
