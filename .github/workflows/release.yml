@@ -2,12 +2,11 @@ name: Release
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
     inputs:
       force:
-        description: 'Re-release an already-tagged version'
+        description: "Release even if VERSION is already tagged or repo is private"
         type: boolean
         default: false
 
@@ -16,63 +15,95 @@ permissions:
 
 jobs:
   gate:
+    name: Release gate
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
-      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.decide.outputs.release }}
+      version: ${{ steps.decide.outputs.version }}
+      tag: ${{ steps.decide.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Read and validate VERSION
-        id: version
+      - name: Validate VERSION, manifests, and CHANGELOG
+        id: validate
         run: |
-          V=$(cat VERSION)
-          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "VERSION '$V' is not valid semver (X.Y.Z)"
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "VERSION '$VERSION' is not valid semver (X.Y.Z)"
             exit 1
           fi
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-
-      - name: Check VERSION matches plugin.json
-        run: |
-          V="${{ steps.version.outputs.version }}"
-          PLUGIN_V=$(python3 -c "import json;print(json.load(open('plugin/.claude-plugin/plugin.json'))['version'])")
-          [ "$V" = "$PLUGIN_V" ] || { echo "version drift: VERSION=$V plugin.json=$PLUGIN_V"; exit 1; }
-
-      - name: Check tag does not already exist
-        if: github.event.inputs.force != 'true'
-        run: |
-          git fetch --tags
-          if git rev-parse -q --verify "refs/tags/v${{ steps.version.outputs.version }}" >/dev/null; then
-            echo "Tag v${{ steps.version.outputs.version }} already exists (use workflow_dispatch with force=true to re-release)"
-            exit 1
-          fi
-
-      - name: Check CHANGELOG.md has an entry for this version
-        run: |
-          grep -qF "## [${{ steps.version.outputs.version }}]" CHANGELOG.md || {
-            echo "CHANGELOG.md is missing a '## [${{ steps.version.outputs.version }}]' entry"
+          python3 - "$VERSION" <<'PY'
+          import json, sys
+          from pathlib import Path
+          v = sys.argv[1]
+          manifests = [
+              "plugin/.claude-plugin/plugin.json",
+              "plugin/.antigravity-plugin/plugin.json",
+              "plugin/.codex-plugin/plugin.json",
+              "plugin/.cursor-plugin/plugin.json",
+              "plugin/gemini-extension.json",
+              "plugin/package.json",
+          ]
+          for rel in manifests:
+              got = json.loads(Path(rel).read_text(encoding="utf-8")).get("version")
+              if got != v:
+                  sys.exit(f"version drift: VERSION={v} {rel}={got}")
+          PY
+          grep -qF "## [${VERSION}]" CHANGELOG.md || {
+            echo "CHANGELOG.md is missing a '## [${VERSION}]' entry"
             exit 1
           }
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
-  tag:
+      - name: Decide whether to release
+        id: decide
+        run: |
+          VERSION="${{ steps.validate.outputs.version }}"
+          TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.repository.private }}" = "true" ]; then
+            echo "Repository is private; releases are disarmed until the public flip."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          elif git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists; nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: Create Release
     needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Create and push tag
-        env:
-          VERSION: ${{ needs.gate.outputs.version }}
-          FORCE: ${{ github.event.inputs.force }}
+      - name: Package plugin archive and SHA256SUMS
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          if [ "$FORCE" = "true" ]; then
-            git tag -f "v${VERSION}"
-            git push --force origin "v${VERSION}"
-          else
-            git tag "v${VERSION}"
-            git push origin "v${VERSION}"
-          fi
+          TAG="${{ needs.gate.outputs.tag }}"
+          TARBALL="agent-addressable-${TAG}-plugin.tar.gz"
+          tar czf "${TARBALL}" --exclude='plugin/.claude-plugin/types' plugin
+          sha256sum "${TARBALL}" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: ${{ needs.gate.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          generate_release_notes: true
+          files: |
+            SHA256SUMS
+            agent-addressable-*.tar.gz

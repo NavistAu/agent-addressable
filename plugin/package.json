@@ -1,0 +1,9 @@
+{
+  "name": "agent-addressable",
+  "version": "0.4.1",
+  "description": "Labels every block of an AI agent's replies with a short reference you can point at",
+  "private": true,
+  "license": "MIT",
+  "homepage": "https://github.com/NavistAu/agent-addressable",
+  "repository": "https://github.com/NavistAu/agent-addressable"
+}

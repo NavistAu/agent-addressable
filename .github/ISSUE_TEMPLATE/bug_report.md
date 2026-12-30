@@ -4,9 +4,9 @@ about: Report something that isn't working as expected
 labels: bug
 ---
 
-**Claude Code version**
+**Agent harness & version**
 
-Output of `claude --version`:
+e.g. Claude Code (`claude --version`), Antigravity CLI, Gemini CLI, Codex, Cursor, or Pi:
 
 ```
 ```
@@ -18,7 +18,7 @@ e.g. macOS arm64, Linux x86_64
 **Install path**
 
 - [ ] Marketplace (`claude plugin marketplace add navistau/claude-marketplace`)
-- [ ] `claude --plugin-dir` from a clone
+- [ ] Local clone / plugin directory (`--plugin-dir`, symlink, or harness plugin config)
 
 **What happened**
 

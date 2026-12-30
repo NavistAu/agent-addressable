@@ -1,0 +1,8 @@
+{
+  "name": "addressable",
+  "version": "0.4.1",
+  "description": "Labels every block of an AI agent's replies with a short reference you can point at",
+  "author": {
+    "name": "Navist"
+  }
+}

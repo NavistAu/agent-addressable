@@ -1,0 +1,42 @@
+name: Audit
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  workflow-pins:
+    name: Workflow SHA pins
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify all GitHub Actions are pinned to full commit SHAs
+        run: |
+          if grep -rnE '^\s*-?\s*uses:\s*[^#]+@' .github/workflows/ | grep -vE '@[0-9a-f]{40}(\s+#.*)?$'; then
+            echo "::error::Unpinned GitHub Action reference(s) found above. Pin all actions to a 40-char commit SHA."
+            exit 1
+          fi
+
+  manifest-audit:
+    name: Manifest & version consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify scripts/set-version matches all manifests
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          ./scripts/set-version "$VERSION" --dry-run

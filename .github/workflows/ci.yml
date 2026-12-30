@@ -5,25 +5,54 @@ permissions:
 
 on:
   push:
-    branches:
-      - main
-      - develop
+    branches: [main, develop]
   pull_request:
-    branches:
-      - main
-      - develop
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: Validate & Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     env:
       CLAUDE_CODE_VERSION: "2.1.287"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+
+      - name: Validate plugin manifests
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          version = Path("VERSION").read_text(encoding="utf-8").strip()
+          manifests = [
+              "plugin/.claude-plugin/plugin.json",
+              "plugin/.antigravity-plugin/plugin.json",
+              "plugin/.codex-plugin/plugin.json",
+              "plugin/.cursor-plugin/plugin.json",
+              "plugin/gemini-extension.json",
+              "plugin/package.json",
+          ]
+          for rel in manifests:
+              data = json.loads(Path(rel).read_text(encoding="utf-8"))
+              assert data.get("version") == version, f"{rel}: {data.get('version')} != {version}"
+          json.loads(Path("plugin/hooks/hooks.json").read_text(encoding="utf-8"))
+          print(f"All {len(manifests)} plugin manifests valid at version {version}")
+          PY
 
       - name: Install Claude Code
         run: npm install -g @anthropic-ai/claude-code@${{ env.CLAUDE_CODE_VERSION }}
